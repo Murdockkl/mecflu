@@ -54,6 +54,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;heigh
 .regime{font-size:10px;padding:6px 10px;border:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 .rdot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
 .rdot.warn{background:#E67E22}.rdot.turb{background:var(--red)}
+.sw{position:relative;width:30px;height:17px;display:inline-block;flex-shrink:0}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw-t{position:absolute;inset:0;background:var(--rule);border-radius:9px;cursor:pointer;transition:background 0.15s}
+.sw-t::after{content:'';position:absolute;top:3px;left:3px;width:11px;height:11px;background:var(--paper);border-radius:50%;transition:transform 0.15s;box-shadow:0 1px 2px rgba(0,0,0,0.2)}
+.sw input:checked+.sw-t{background:var(--ink)}
+.sw input:checked+.sw-t::after{transform:translateX(13px)}
 
 /* EXTRAS */
 .extras-layout{display:grid;grid-template-columns:1fr 220px;min-height:calc(100vh - 92px)}
@@ -163,6 +169,17 @@ canvas.ec{display:block;width:100%;height:auto}
     </div>
 
     <div class="s-block">
+      <div class="s-head">Visualização</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <span style="font-size:11px;color:var(--ink)">Vetores de velocidade</span>
+        <label class="sw"><input type="checkbox" id="toggle-vec" checked><span class="sw-t"></span></label>
+      </div>
+      <div style="font-size:10px;color:var(--muted);line-height:1.7">
+        Comprimento proporcional à velocidade local. Azul = lento · Laranja = rápido.
+      </div>
+    </div>
+
+    <div class="s-block">
       <div class="s-head">Como funciona</div>
       <div style="font-size:10px;color:var(--muted);line-height:1.7">
         O bocal restringe a seção da tubulação. A diferença de pressão P₁−P₂ entre a entrada e a garganta permite calcular a vazão Q pela equação de Bernoulli e continuidade.
@@ -246,7 +263,7 @@ canvas.ec{display:block;width:100%;height:auto}
 
 <script>
 // ═══ ESTADO GLOBAL ═══════════════════════════════════════════════
-const S={v1:2,D:100,beta:0.6,mu:1,rho:1000}
+const S={v1:2,D:100,beta:0.6,mu:1,rho:1000,showVectors:true}
 
 // ═══ FÍSICA ══════════════════════════════════════════════════════
 function A1(){const r=S.D/2/1000;return Math.PI*r*r}
@@ -389,31 +406,51 @@ function drawMain(){
   ctx.strokeStyle='rgba(28,28,26,0.18)';ctx.lineWidth=0.6
   ctx.setLineDash([6,4]);ctx.stroke();ctx.setLineDash([])
 
-  // Tomadas de pressão P1 e P2
-  const tap1x=xfToX(0.24)
-  const tap2x=xfToX(0.56)
+  // Tomadas de pressão:
+  // P1 = upstream, na parede da tubulação antes do bocal (xf=0.12)
+  // P2 = na garganta, borda de entrada do trecho cilíndrico (xf=0.55)
+  const tap1x=xfToX(0.12)   // upstream livre, seção plena
+  const tap2x=xfToX(0.555)  // entrada da garganta
 
   function drawTap(xp,yWall,labelUp,label,color){
     const yOuter=yWall+(labelUp?-wallH:wallH)
-    const yExtend=yWall+(labelUp?-52:52)
+    const yExtend=yWall+(labelUp?-48:48)
+    // furo na parede
     ctx.beginPath();ctx.arc(xp,yWall,3,0,Math.PI*2)
     ctx.fillStyle=color;ctx.fill()
+    // tubo externo
     ctx.beginPath();ctx.moveTo(xp,yOuter);ctx.lineTo(xp,yExtend)
-    ctx.strokeStyle=color;ctx.lineWidth=1.3;ctx.stroke()
-    ctx.fillStyle=color;ctx.font='9px "JetBrains Mono"';ctx.textAlign='center'
-    ctx.fillText(label,xp,labelUp?yExtend-4:yExtend+11)
+    ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke()
+    // terminação horizontal (T)
+    ctx.beginPath()
+    ctx.moveTo(xp-6,yExtend);ctx.lineTo(xp+6,yExtend)
+    ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke()
+    // label
+    ctx.fillStyle=color;ctx.font='bold 9px "JetBrains Mono"';ctx.textAlign='center'
+    ctx.fillText(label,xp,labelUp?yExtend-6:yExtend+13)
   }
 
-  drawTap(tap1x,H/2-pr,true,'P₁','#2B5BA8')
-  drawTap(tap2x,H/2+pr,false,'P₂','#C0392B')
+  // P1 sai pelo topo, P2 sai pelo fundo
+  drawTap(tap1x, H/2-pr, true,  'P₁', '#2B5BA8')
+  drawTap(tap2x, H/2+tr, false, 'P₂', '#C0392B')
 
-  // Linha ligando P1 e P2 → transmissor ΔP
-  const txX=(tap1x+tap2x)/2,txY=H/2
-  const yUp=H/2-pr-52,yDn=H/2+pr+52
+  // Transmissor ΔP: centralizado entre os dois taps, na linha de centro
+  const txX=(tap1x+tap2x)/2, txY=H/2
+  const yTap1End=H/2-pr-48, yTap2End=H/2+tr+48
+
+  // Tubulação de impulso: P1 desce até linha de centro, P2 sobe até linha de centro
   ctx.beginPath()
-  ctx.moveTo(tap1x,yUp);ctx.lineTo(txX-22,yUp);ctx.lineTo(txX-22,txY-13)
-  ctx.moveTo(tap2x,yDn);ctx.lineTo(txX+22,yDn);ctx.lineTo(txX+22,txY+13)
-  ctx.strokeStyle='rgba(28,28,26,0.22)';ctx.lineWidth=1
+  // P1: de cima → direita → transmissor
+  ctx.moveTo(tap1x, yTap1End)
+  ctx.lineTo(tap1x, txY-28)
+  ctx.lineTo(txX-18, txY-28)
+  ctx.lineTo(txX-18, txY-13)
+  // P2: de baixo → direita → transmissor
+  ctx.moveTo(tap2x, yTap2End)
+  ctx.lineTo(tap2x, txY+28)
+  ctx.lineTo(txX+18, txY+28)
+  ctx.lineTo(txX+18, txY+13)
+  ctx.strokeStyle='rgba(28,28,26,0.2)';ctx.lineWidth=1
   ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([])
 
   // Caixa do transmissor
@@ -431,6 +468,36 @@ function drawMain(){
     ctx.beginPath();ctx.arc(p.x,p.y,1.7,0,Math.PI*2)
     ctx.fillStyle=`rgba(${r},${g},${b},${p.a})`;ctx.fill()
   })
+
+  // ── Vetores de velocidade ──
+  if(S.showVectors){
+    const VCOLS=9, VROWS=5
+    const MAX_ARROW=28
+    for(let ci=0;ci<VCOLS;ci++){
+      const xf=(ci+0.5)/VCOLS
+      const xpx=xfToX(xf)
+      const hp=halfAtMain(xf)
+      const v=localVMain(xf)
+      const t=Math.min(1,(v-vmin)/(vmax-vmin+0.001))
+      const alen=6+t*MAX_ARROW
+      const r2=Math.round(30+t*180),g2=Math.round(80-t*50),b2=Math.round(160-t*130)
+      const col=`rgba(${r2},${g2},${b2},0.78)`
+      for(let ri=0;ri<VROWS;ri++){
+        const yo=-0.75+ri*(1.5/(VROWS-1))
+        const ypx=H/2+yo*hp*0.82
+        ctx.beginPath();ctx.moveTo(xpx,ypx);ctx.lineTo(xpx+alen,ypx)
+        ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(xpx+alen,ypx)
+        ctx.lineTo(xpx+alen-4,ypx-2.5)
+        ctx.lineTo(xpx+alen-4,ypx+2.5)
+        ctx.closePath();ctx.fillStyle=col;ctx.fill()
+      }
+    }
+    ctx.font='9px "JetBrains Mono"';ctx.textAlign='right'
+    ctx.fillStyle='rgba(28,28,26,0.35)'
+    ctx.fillText('→ velocidade local',mg+uw,H-6)
+  }
 
   // Cotas
   ctx.fillStyle='rgba(28,28,26,0.42)';ctx.font='10px "JetBrains Mono"';ctx.textAlign='left'
@@ -561,8 +628,15 @@ function drawExtra(id,type){
 
   // Particles
   const h0=halfAtExtra(0,type,cv)
-  const hmin=type==='div'?halfAtExtra(0,type,cv):type==='conv'?halfAtExtra(1,type,cv):halfAtExtra(0.5,type,cv)
-  const vmax=extraV*(h0*h0)/(hmin*hmin),vmin=extraV
+  // hmin = menor raio do canal (onde a velocidade é máxima)
+  // conv: raio mínimo na saída (xf=1)
+  // div:  raio mínimo na entrada (xf=0) → h0 já é o mínimo
+  // ven:  raio mínimo na garganta (xf=0.5)
+  const hmin = type==='conv' ? halfAtExtra(1,type,cv)
+             : type==='div'  ? h0
+             :                 halfAtExtra(0.5,type,cv)
+  const vmax=extraV*(h0*h0)/(hmin*hmin)
+  const vmin=type==='div' ? localVExtra(1,type,cv) : extraV
   extraParticles[id].forEach(p=>{
     const v=localVExtra(p.xf,type,cv)
     const t=Math.min(1,(v-vmin)/(vmax-vmin+0.001))
@@ -570,6 +644,32 @@ function drawExtra(id,type){
     ct.beginPath();ct.arc(p.x,p.y,1.5,0,Math.PI*2)
     ct.fillStyle=`rgba(${r},${g},${b},${p.a})`;ct.fill()
   })
+
+  // ── Vetores de velocidade (extras) ──
+  const EVCOLS=8, EVROWS=4
+  const EMAX=20
+  const evmax=vmax, evmin=vmin
+  for(let ci=0;ci<EVCOLS;ci++){
+    const xf=(ci+0.5)/EVCOLS
+    const xpx=mg+xf*uw
+    const hp2=halfAtExtra(xf,type,cv)
+    const v=localVExtra(xf,type,cv)
+    const t=Math.min(1,(v-evmin)/(evmax-evmin+0.001))
+    const alen=4+t*EMAX
+    const r2=Math.round(30+t*180),g2=Math.round(80-t*50),b2=Math.round(160-t*130)
+    const col=`rgba(${r2},${g2},${b2},0.72)`
+    for(let ri=0;ri<EVROWS;ri++){
+      const yo=-0.7+ri*(1.4/(EVROWS-1))
+      const ypx=H/2+yo*hp2*0.82
+      ct.beginPath();ct.moveTo(xpx,ypx);ct.lineTo(xpx+alen,ypx)
+      ct.strokeStyle=col;ct.lineWidth=1.1;ct.stroke()
+      ct.beginPath()
+      ct.moveTo(xpx+alen,ypx)
+      ct.lineTo(xpx+alen-3.5,ypx-2)
+      ct.lineTo(xpx+alen-3.5,ypx+2)
+      ct.closePath();ct.fillStyle=col;ct.fill()
+    }
+  }
 
   // V labels
   ct.font='9px "JetBrains Mono"';ct.textAlign='left'
@@ -637,6 +737,10 @@ bind('vs','vv','v1',x=>x.toFixed(1)+' m/s')
 bind('ds','dv','D',x=>Math.round(x)+' mm')
 bind('bs','bv','beta',x=>x.toFixed(2))
 bind('mus','muv','mu',x=>x.toFixed(1)+' cP')
+
+document.getElementById('toggle-vec').addEventListener('change',function(){
+  S.showVectors=this.checked
+})
 
 document.getElementById('ev-slider').addEventListener('input',function(){
   extraV=parseFloat(this.value)
