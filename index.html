@@ -1,0 +1,776 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bocal de Vazão</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --paper:#FAFAF7;--ink:#1C1C1A;--rule:#D4D0C8;
+  --accent:#2B5BA8;--red:#C0392B;--green:#1A6B3A;
+  --muted:#8A8880;--panel:#F2F1EC;
+}
+body{font-family:'JetBrains Mono',monospace;background:var(--paper);color:var(--ink);min-height:100vh}
+
+.hd{display:flex;align-items:baseline;justify-content:space-between;padding:18px 32px 16px;border-bottom:2px solid var(--ink)}
+.hd-title{font-family:'Syne',sans-serif;font-size:18px;font-weight:700;letter-spacing:-0.02em}
+.hd-title span{color:var(--accent)}
+.hd-meta{font-size:10px;color:var(--muted);letter-spacing:0.06em}
+
+.tabs{display:flex;border-bottom:1px solid var(--rule)}
+.tab{padding:10px 24px;font-size:11px;letter-spacing:0.06em;background:none;border:none;border-right:1px solid var(--rule);cursor:pointer;color:var(--muted);transition:all 0.15s;font-family:'JetBrains Mono',monospace}
+.tab:hover{background:var(--panel);color:var(--ink)}
+.tab.on{background:var(--ink);color:var(--paper)}
+
+.page{display:none}.page.on{display:block}
+
+/* MAIN */
+.main-layout{display:grid;grid-template-columns:1fr 220px;min-height:calc(100vh - 92px)}
+.viz-col{border-right:1px solid var(--rule);display:flex;flex-direction:column}
+.canvas-wrap{flex:1;padding:24px 28px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+canvas#mc{display:block;width:100%;height:auto}
+
+.transmitter{border-top:1px solid var(--rule);padding:16px 28px;display:flex;gap:20px;align-items:center;background:var(--panel);flex-wrap:wrap}
+.tx-item{display:flex;flex-direction:column;gap:2px}
+.tx-label{font-size:9px;color:var(--muted);letter-spacing:0.08em}
+.tx-val{font-family:'Syne',sans-serif;font-size:24px;font-weight:700;color:var(--ink);letter-spacing:-0.02em;line-height:1}
+.tx-val.blue{color:var(--accent)}
+.tx-unit{font-size:9px;color:var(--muted)}
+.tx-divider{width:1px;background:var(--rule);align-self:stretch;min-height:36px}
+
+.side{padding:20px 18px;display:flex;flex-direction:column;gap:0;overflow-y:auto}
+.s-block{padding-bottom:18px;margin-bottom:18px;border-bottom:1px solid var(--rule)}
+.s-block:last-child{border-bottom:none;margin-bottom:0}
+.s-head{font-size:9px;letter-spacing:0.12em;color:var(--muted);margin-bottom:12px;text-transform:uppercase}
+.ctrl{margin-bottom:12px}.ctrl:last-child{margin-bottom:0}
+.ctrl-row{display:flex;justify-content:space-between;margin-bottom:5px}
+.ctrl-n{font-size:11px;color:var(--ink)}
+.ctrl-v{font-size:11px;color:var(--accent);font-weight:500}
+input[type=range]{-webkit-appearance:none;width:100%;height:1px;background:var(--rule);outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:10px;height:10px;background:var(--ink);border-radius:50%}
+
+.regime{font-size:10px;padding:6px 10px;border:1px solid var(--rule);display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.rdot{width:8px;height:8px;border-radius:50%;background:var(--green);flex-shrink:0}
+.rdot.warn{background:#E67E22}.rdot.turb{background:var(--red)}
+.sw{position:relative;width:30px;height:17px;display:inline-block;flex-shrink:0}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw-t{position:absolute;inset:0;background:var(--rule);border-radius:9px;cursor:pointer;transition:background 0.15s}
+.sw-t::after{content:'';position:absolute;top:3px;left:3px;width:11px;height:11px;background:var(--paper);border-radius:50%;transition:transform 0.15s;box-shadow:0 1px 2px rgba(0,0,0,0.2)}
+.sw input:checked+.sw-t{background:var(--ink)}
+.sw input:checked+.sw-t::after{transform:translateX(13px)}
+
+/* EXTRAS */
+.extras-layout{display:grid;grid-template-columns:1fr 220px;min-height:calc(100vh - 92px)}
+.extras-viz{border-right:1px solid var(--rule);padding:20px 24px;display:flex;flex-direction:column;gap:20px;overflow-y:auto}
+.extra-block{border:1px solid var(--rule)}
+.extra-head{display:flex;align-items:baseline;justify-content:space-between;padding:8px 14px;border-bottom:1px solid var(--rule);background:var(--panel)}
+.extra-name{font-family:'Syne',sans-serif;font-size:13px;font-weight:600}
+.extra-tag{font-size:9px;color:var(--muted);letter-spacing:0.08em}
+.extra-canvas-wrap{padding:0;position:relative}
+canvas.ec{display:block;width:100%;height:auto}
+.extra-metrics{display:flex;gap:0;border-top:1px solid var(--rule)}
+.em{flex:1;padding:8px 12px;border-right:1px solid var(--rule)}
+.em:last-child{border-right:none}
+.em-label{font-size:9px;color:var(--muted);letter-spacing:0.06em;margin-bottom:2px}
+.em-val{font-family:'Syne',sans-serif;font-size:16px;font-weight:700;color:var(--ink)}
+
+.extras-side{padding:20px 18px;overflow-y:auto}
+.info-block{margin-bottom:18px;padding-bottom:18px;border-bottom:1px solid var(--rule)}
+.info-block:last-child{border-bottom:none}
+.info-title{font-size:9px;letter-spacing:0.1em;color:var(--muted);margin-bottom:8px;text-transform:uppercase}
+.info-body{font-size:11px;color:var(--ink);line-height:1.65}
+.info-eq{font-size:11px;color:var(--accent);margin-top:8px;padding-top:8px;border-top:1px solid var(--rule)}
+
+@media(max-width:700px){
+  .main-layout,.extras-layout{grid-template-columns:1fr}
+  .viz-col,.extras-viz{border-right:none;border-bottom:1px solid var(--rule)}
+  .side,.extras-side{padding:16px}
+  .hd{padding:14px 20px}
+  .transmitter{gap:12px}
+}
+</style>
+</head>
+<body>
+
+<div class="hd">
+  <div class="hd-title">Bocal de Vazão</div>
+  <div class="hd-meta">SIMULADOR INTERATIVO · MECÂNICA DOS FLUIDOS</div>
+</div>
+
+<div class="tabs">
+  <button class="tab on" data-p="main">Bocal de Vazão</button>
+  <button class="tab" data-p="extras">Tipos geométricos</button>
+</div>
+
+<!-- ══ MAIN ══ -->
+<div class="page on" id="main">
+<div class="main-layout">
+  <div class="viz-col">
+    <div class="canvas-wrap"><canvas id="mc" width="640" height="310"></canvas></div>
+    <div class="transmitter">
+      <div class="tx-item">
+        <span class="tx-label">PRESSÃO DIFERENCIAL ΔP</span>
+        <span class="tx-val blue" id="tdp">—</span>
+        <span class="tx-unit">Pa</span>
+      </div>
+      <div class="tx-divider"></div>
+      <div class="tx-item">
+        <span class="tx-label">VAZÃO Q</span>
+        <span class="tx-val" id="tq">—</span>
+        <span class="tx-unit">L/s</span>
+      </div>
+      <div class="tx-divider"></div>
+      <div class="tx-item">
+        <span class="tx-label">V GARGANTA</span>
+        <span class="tx-val" id="tvt">—</span>
+        <span class="tx-unit">m/s</span>
+      </div>
+      <div class="tx-divider"></div>
+      <div class="tx-item">
+        <span class="tx-label">REYNOLDS</span>
+        <span class="tx-val" id="tre">—</span>
+        <span class="tx-unit">—</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="s-block">
+      <div class="s-head">Parâmetros</div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="ctrl-n">Velocidade entrada</span><span class="ctrl-v" id="vv">2.0 m/s</span></div>
+        <input type="range" id="vs" min="0.5" max="10" step="0.1" value="2">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="ctrl-n">Diâm. tubulação D</span><span class="ctrl-v" id="dv">100 mm</span></div>
+        <input type="range" id="ds" min="40" max="300" step="5" value="100">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="ctrl-n">Beta ratio β (d/D)</span><span class="ctrl-v" id="bv">0.60</span></div>
+        <input type="range" id="bs" min="0.3" max="0.8" step="0.01" value="0.6">
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="ctrl-n">Viscosidade</span><span class="ctrl-v" id="muv">1.0 cP</span></div>
+        <input type="range" id="mus" min="0.5" max="20" step="0.5" value="1">
+      </div>
+    </div>
+
+    <div class="s-block">
+      <div class="s-head">Regime</div>
+      <div class="regime" id="regime-box">
+        <span id="regime-label">—</span>
+        <span class="rdot" id="rdot"></span>
+      </div>
+      <div style="font-size:10px;color:var(--muted);line-height:1.7">
+        Re &lt; 2300 → laminar<br>2300–4000 → transição<br>Re &gt; 4000 → turbulento
+      </div>
+    </div>
+
+    <div class="s-block">
+      <div class="s-head">Visualização</div>
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+        <span style="font-size:11px;color:var(--ink)">Vetores de velocidade</span>
+        <label class="sw"><input type="checkbox" id="toggle-vec" checked><span class="sw-t"></span></label>
+      </div>
+      <div style="font-size:10px;color:var(--muted);line-height:1.7">
+        Comprimento proporcional à velocidade local. Azul = lento · Laranja = rápido.
+      </div>
+    </div>
+
+    <div class="s-block">
+      <div class="s-head">Como funciona</div>
+      <div style="font-size:10px;color:var(--muted);line-height:1.7">
+        O bocal restringe a seção da tubulação. A diferença de pressão P₁−P₂ entre a entrada e a garganta permite calcular a vazão Q pela equação de Bernoulli e continuidade.
+      </div>
+    </div>
+  </div>
+</div>
+</div>
+
+<!-- ══ EXTRAS ══ -->
+<div class="page" id="extras">
+<div class="extras-layout">
+  <div class="extras-viz">
+    <div class="extra-block">
+      <div class="extra-head">
+        <span class="extra-name">Convergente</span>
+        <span class="extra-tag">SEÇÃO DIMINUI → FLUIDO ACELERA</span>
+      </div>
+      <div class="extra-canvas-wrap"><canvas class="ec" id="ec1" width="560" height="120"></canvas></div>
+      <div class="extra-metrics">
+        <div class="em"><div class="em-label">V ENTRADA</div><div class="em-val" id="c1vin">—</div></div>
+        <div class="em"><div class="em-label">V SAÍDA</div><div class="em-val" id="c1vout">—</div></div>
+        <div class="em"><div class="em-label">ΔP</div><div class="em-val" id="c1dp">—</div></div>
+      </div>
+    </div>
+    <div class="extra-block">
+      <div class="extra-head">
+        <span class="extra-name">Divergente</span>
+        <span class="extra-tag">SEÇÃO AUMENTA → FLUIDO DESACELERA</span>
+      </div>
+      <div class="extra-canvas-wrap"><canvas class="ec" id="ec2" width="560" height="120"></canvas></div>
+      <div class="extra-metrics">
+        <div class="em"><div class="em-label">V ENTRADA</div><div class="em-val" id="c2vin">—</div></div>
+        <div class="em"><div class="em-label">V SAÍDA</div><div class="em-val" id="c2vout">—</div></div>
+        <div class="em"><div class="em-label">ΔP</div><div class="em-val" id="c2dp">—</div></div>
+      </div>
+    </div>
+    <div class="extra-block">
+      <div class="extra-head">
+        <span class="extra-name">Venturi</span>
+        <span class="extra-tag">CONVERGENTE + DIVERGENTE</span>
+      </div>
+      <div class="extra-canvas-wrap"><canvas class="ec" id="ec3" width="560" height="120"></canvas></div>
+      <div class="extra-metrics">
+        <div class="em"><div class="em-label">V ENTRADA</div><div class="em-val" id="c3vin">—</div></div>
+        <div class="em"><div class="em-label">V GARGANTA</div><div class="em-val" id="c3vt">—</div></div>
+        <div class="em"><div class="em-label">V SAÍDA</div><div class="em-val" id="c3vout">—</div></div>
+      </div>
+    </div>
+
+    <!-- Shared slider for extras -->
+    <div style="padding:16px 20px;border:1px solid var(--rule);background:var(--panel)">
+      <div class="s-head" style="margin-bottom:12px">Velocidade de entrada (todos)</div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:6px">
+        <span style="font-size:11px">Velocidade</span>
+        <span style="font-size:11px;color:var(--accent);font-weight:500" id="ev-val">2.0 m/s</span>
+      </div>
+      <input type="range" id="ev-slider" min="0.5" max="10" step="0.1" value="2">
+    </div>
+  </div>
+
+  <div class="extras-side">
+    <div class="info-block">
+      <div class="info-title">Convergente</div>
+      <p class="info-body">A seção diminui progressivamente. O fluido acelera e a pressão cai. É a geometria base do bocal de vazão — a restrição cria o diferencial de pressão que permite medir a vazão.</p>
+      <div class="info-eq">V₂ = V₁ · (A₁/A₂)</div>
+    </div>
+    <div class="info-block">
+      <div class="info-title">Divergente</div>
+      <p class="info-body">A seção aumenta gradualmente. O fluido desacelera e recupera pressão. Usado após bocais críticos para recuperar energia cinética de volta em pressão.</p>
+      <div class="info-eq">P₂ &gt; P₁ quando V₂ &lt; V₁</div>
+    </div>
+    <div class="info-block">
+      <div class="info-title">Venturi</div>
+      <p class="info-body">Combina convergente e divergente. Mede vazão pela queda de pressão na garganta com menor perda de carga permanente do que o bocal de vazão simples.</p>
+      <div class="info-eq">Q = Cd·A·√(2ΔP/ρ)</div>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+// ═══ ESTADO GLOBAL ═══════════════════════════════════════════════
+const S={v1:2,D:100,beta:0.6,mu:1,rho:1000,showVectors:true}
+
+// ═══ FÍSICA ══════════════════════════════════════════════════════
+function A1(){const r=S.D/2/1000;return Math.PI*r*r}
+function Ad(){const r=S.D*S.beta/2/1000;return Math.PI*r*r}
+function Vt(){return S.v1*(A1()/Ad())}
+function Q(){return S.v1*A1()*1000}
+function dP(){return 0.5*S.rho*(Vt()**2-S.v1**2)}
+function Re(){return(S.rho*S.v1*(S.D/1000))/(S.mu*1e-3)}
+
+// ═══ MAIN CANVAS ═════════════════════════════════════════════════
+const mc=document.getElementById('mc')
+const ctx=mc.getContext('2d')
+const W=mc.width,H=mc.height
+
+// Geometria do bocal de vazão — genérico com perfil convergente + garganta + saída abrupta
+// pipeR é dinâmico baseado em S.D
+function getPipeR(){
+  // Escala: D=40mm → pipeR=30px, D=300mm → pipeR=90px
+  const minPx=28,maxPx=90
+  const t=(S.D-40)/(300-40)
+  return minPx+(maxPx-minPx)*Math.min(1,Math.max(0,t))
+}
+function getThroatR(){return getPipeR()*S.beta}
+
+// Zonas: [0,0.25) pipe; [0.25,0.55) convergente suave; [0.55,0.72) garganta; [0.72,1] pipe
+function halfAtMain(xf){
+  const pr=getPipeR(),tr=getThroatR()
+  if(xf<0.25)return pr
+  if(xf<0.55){
+    const t=(xf-0.25)/0.30
+    // curva suave (cosseno)
+    const s=0.5-0.5*Math.cos(Math.PI*t)
+    return pr+(tr-pr)*s
+  }
+  if(xf<0.72)return tr
+  return pr
+}
+
+function localVMain(xf){
+  const pr=getPipeR(),hx=halfAtMain(xf)
+  return S.v1*(pr*pr)/(hx*hx)
+}
+
+// Partículas
+const PCOUNT=60
+const parts=[]
+function initParts(){
+  parts.length=0
+  for(let i=0;i<PCOUNT;i++){
+    const xf=i/PCOUNT
+    const hp=halfAtMain(xf)
+    const yo=(Math.random()*2-1)*0.85
+    parts.push({xf,x:xfToX(xf),y:H/2+yo*hp,yo,a:0.45+Math.random()*0.4})
+  }
+}
+function xfToX(xf){const mg=56,uw=W-mg*2;return mg+xf*uw}
+function xfToHalf(xf){return halfAtMain(xf)}
+
+function animParts(){
+  parts.forEach(p=>{
+    const v=localVMain(p.xf)
+    p.xf+=0.0009*v
+    p.x=xfToX(p.xf)
+    const hp=xfToHalf(p.xf)
+    p.y=H/2+p.yo*hp*0.82
+    if(p.xf>=1){
+      p.xf=0;p.x=xfToX(0)
+      const hp0=xfToHalf(0)
+      p.yo=(Math.random()*2-1)*0.85
+      p.y=H/2+p.yo*hp0*0.82
+    }
+  })
+}
+
+function drawMain(){
+  const mg=56,uw=W-mg*2
+  ctx.clearRect(0,0,W,H)
+  const pr=getPipeR(),tr=getThroatR()
+  const wallH=20
+
+  const STEPS=220
+  const topPts=[],botPts=[]
+  for(let i=0;i<=STEPS;i++){
+    const xf=i/STEPS
+    const hp=halfAtMain(xf)
+    topPts.push({x:xfToX(xf),y:H/2-hp})
+    botPts.push({x:xfToX(xf),y:H/2+hp})
+  }
+
+  // Hachura da parede
+  function hatch(x1,x2,ytop,ybot,dir){
+    ctx.save()
+    ctx.beginPath();ctx.rect(x1,ytop,x2-x1,ybot-ytop);ctx.clip()
+    ctx.strokeStyle='rgba(28,28,26,0.10)';ctx.lineWidth=0.8
+    for(let xi=x1-40;xi<x2+40;xi+=6){
+      ctx.beginPath()
+      ctx.moveTo(xi,ytop)
+      ctx.lineTo(xi+(ybot-ytop)*dir,ybot)
+      ctx.stroke()
+    }
+    ctx.restore()
+  }
+
+  // Paredes externas
+  const ytop=H/2-pr-wallH,ybot=H/2+pr
+  ctx.fillStyle='rgba(28,28,26,0.05)'
+  ctx.fillRect(mg,ytop,uw,wallH)
+  ctx.fillRect(mg,ybot,uw,wallH)
+  hatch(mg,mg+uw,ytop,ytop+wallH,1)
+  hatch(mg,mg+uw,ybot,ybot+wallH,-1)
+
+  // Bordas externas da tubulação
+  ctx.beginPath()
+  ctx.moveTo(mg,ytop);ctx.lineTo(mg+uw,ytop)
+  ctx.moveTo(mg,ybot+wallH);ctx.lineTo(mg+uw,ybot+wallH)
+  ctx.strokeStyle='#1C1C1A';ctx.lineWidth=1.5;ctx.stroke()
+
+  // Corpo sólido do bocal (a região anular entre a parede e o bocal)
+  const bx1=xfToX(0.24),bx2=xfToX(0.73)
+  ctx.fillStyle='rgba(28,28,26,0.09)'
+  ctx.fillRect(bx1,H/2-pr,bx2-bx1,pr-tr)
+  ctx.fillRect(bx1,H/2+tr,bx2-bx1,pr-tr)
+
+  // Fill interior do bocal
+  ctx.beginPath();ctx.moveTo(topPts[0].x,topPts[0].y)
+  topPts.forEach(p=>ctx.lineTo(p.x,p.y))
+  for(let i=botPts.length-1;i>=0;i--)ctx.lineTo(botPts[i].x,botPts[i].y)
+  ctx.closePath();ctx.fillStyle='rgba(43,91,168,0.04)';ctx.fill()
+
+  // Paredes do bocal
+  function wall(pts){
+    ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y)
+    pts.forEach(p=>ctx.lineTo(p.x,p.y))
+    ctx.strokeStyle='#1C1C1A';ctx.lineWidth=1.5;ctx.stroke()
+  }
+  wall(topPts);wall(botPts)
+
+  // Linha de centro
+  ctx.beginPath();ctx.moveTo(mg-20,H/2);ctx.lineTo(mg+uw+20,H/2)
+  ctx.strokeStyle='rgba(28,28,26,0.18)';ctx.lineWidth=0.6
+  ctx.setLineDash([6,4]);ctx.stroke();ctx.setLineDash([])
+
+  // Tomadas de pressão:
+  // P1 = upstream, na parede da tubulação antes do bocal (xf=0.12)
+  // P2 = na garganta, borda de entrada do trecho cilíndrico (xf=0.55)
+  const tap1x=xfToX(0.12)   // upstream livre, seção plena
+  const tap2x=xfToX(0.555)  // entrada da garganta
+
+  function drawTap(xp,yWall,labelUp,label,color){
+    const yOuter=yWall+(labelUp?-wallH:wallH)
+    const yExtend=yWall+(labelUp?-48:48)
+    // furo na parede
+    ctx.beginPath();ctx.arc(xp,yWall,3,0,Math.PI*2)
+    ctx.fillStyle=color;ctx.fill()
+    // tubo externo
+    ctx.beginPath();ctx.moveTo(xp,yOuter);ctx.lineTo(xp,yExtend)
+    ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke()
+    // terminação horizontal (T)
+    ctx.beginPath()
+    ctx.moveTo(xp-6,yExtend);ctx.lineTo(xp+6,yExtend)
+    ctx.strokeStyle=color;ctx.lineWidth=1.5;ctx.stroke()
+    // label
+    ctx.fillStyle=color;ctx.font='bold 9px "JetBrains Mono"';ctx.textAlign='center'
+    ctx.fillText(label,xp,labelUp?yExtend-6:yExtend+13)
+  }
+
+  // P1 sai pelo topo, P2 sai pelo fundo
+  drawTap(tap1x, H/2-pr, true,  'P₁', '#2B5BA8')
+  drawTap(tap2x, H/2+tr, false, 'P₂', '#C0392B')
+
+  // Transmissor ΔP: centralizado entre os dois taps, na linha de centro
+  const txX=(tap1x+tap2x)/2, txY=H/2
+  const yTap1End=H/2-pr-48, yTap2End=H/2+tr+48
+
+  // Tubulação de impulso: P1 desce até linha de centro, P2 sobe até linha de centro
+  ctx.beginPath()
+  // P1: de cima → direita → transmissor
+  ctx.moveTo(tap1x, yTap1End)
+  ctx.lineTo(tap1x, txY-28)
+  ctx.lineTo(txX-18, txY-28)
+  ctx.lineTo(txX-18, txY-13)
+  // P2: de baixo → direita → transmissor
+  ctx.moveTo(tap2x, yTap2End)
+  ctx.lineTo(tap2x, txY+28)
+  ctx.lineTo(txX+18, txY+28)
+  ctx.lineTo(txX+18, txY+13)
+  ctx.strokeStyle='rgba(28,28,26,0.2)';ctx.lineWidth=1
+  ctx.setLineDash([3,3]);ctx.stroke();ctx.setLineDash([])
+
+  // Caixa do transmissor
+  ctx.fillStyle='#1C1C1A'
+  ctx.fillRect(txX-22,txY-13,44,26)
+  ctx.fillStyle='#FAFAF7';ctx.font='bold 9px "JetBrains Mono"';ctx.textAlign='center'
+  ctx.fillText('ΔP',txX,txY+3)
+
+  // Partículas
+  const vmax=Vt(),vmin=S.v1
+  parts.forEach(p=>{
+    const v=localVMain(p.xf)
+    const t=Math.min(1,(v-vmin)/(vmax-vmin+0.001))
+    const r=Math.round(43+t*149),g=Math.round(91-t*74),b=Math.round(168-t*149)
+    ctx.beginPath();ctx.arc(p.x,p.y,1.7,0,Math.PI*2)
+    ctx.fillStyle=`rgba(${r},${g},${b},${p.a})`;ctx.fill()
+  })
+
+  // ── Vetores de velocidade ──
+  if(S.showVectors){
+    const VCOLS=9, VROWS=5
+    const MAX_ARROW=28
+    for(let ci=0;ci<VCOLS;ci++){
+      const xf=(ci+0.5)/VCOLS
+      const xpx=xfToX(xf)
+      const hp=halfAtMain(xf)
+      const v=localVMain(xf)
+      const t=Math.min(1,(v-vmin)/(vmax-vmin+0.001))
+      const alen=6+t*MAX_ARROW
+      const r2=Math.round(30+t*180),g2=Math.round(80-t*50),b2=Math.round(160-t*130)
+      const col=`rgba(${r2},${g2},${b2},0.78)`
+      for(let ri=0;ri<VROWS;ri++){
+        const yo=-0.75+ri*(1.5/(VROWS-1))
+        const ypx=H/2+yo*hp*0.82
+        ctx.beginPath();ctx.moveTo(xpx,ypx);ctx.lineTo(xpx+alen,ypx)
+        ctx.strokeStyle=col;ctx.lineWidth=1.2;ctx.stroke()
+        ctx.beginPath()
+        ctx.moveTo(xpx+alen,ypx)
+        ctx.lineTo(xpx+alen-4,ypx-2.5)
+        ctx.lineTo(xpx+alen-4,ypx+2.5)
+        ctx.closePath();ctx.fillStyle=col;ctx.fill()
+      }
+    }
+    ctx.font='9px "JetBrains Mono"';ctx.textAlign='right'
+    ctx.fillStyle='rgba(28,28,26,0.35)'
+    ctx.fillText('→ velocidade local',mg+uw,H-6)
+  }
+
+  // Cotas
+  ctx.fillStyle='rgba(28,28,26,0.42)';ctx.font='10px "JetBrains Mono"';ctx.textAlign='left'
+  // D
+  const arrowX=mg-36
+  ctx.beginPath()
+  ctx.moveTo(arrowX,H/2-pr);ctx.lineTo(arrowX,H/2+pr)
+  ctx.strokeStyle='rgba(28,28,26,0.4)';ctx.lineWidth=1;ctx.stroke()
+  ctx.beginPath()
+  ctx.moveTo(arrowX-4,H/2-pr);ctx.lineTo(arrowX+4,H/2-pr)
+  ctx.moveTo(arrowX-4,H/2+pr);ctx.lineTo(arrowX+4,H/2+pr)
+  ctx.stroke()
+  ctx.save();ctx.translate(arrowX-10,H/2);ctx.rotate(-Math.PI/2)
+  ctx.textAlign='center';ctx.fillText('D='+S.D+'mm',0,0)
+  ctx.restore()
+  // d
+  const gx=xfToX(0.63)
+  ctx.textAlign='center';ctx.fillStyle='rgba(28,28,26,0.42)'
+  ctx.fillText('d='+Math.round(S.D*S.beta)+'mm',gx,H/2+tr+16)
+  ctx.fillText('β='+S.beta.toFixed(2),gx,H/2+tr+27)
+
+  // seta de escoamento
+  ctx.beginPath();ctx.moveTo(mg-18,H/2);ctx.lineTo(mg-4,H/2)
+  ctx.strokeStyle='rgba(28,28,26,0.45)';ctx.lineWidth=1.2;ctx.stroke()
+  ctx.beginPath();ctx.moveTo(mg-4,H/2);ctx.lineTo(mg-9,H/2-3.5);ctx.lineTo(mg-9,H/2+3.5);ctx.closePath()
+  ctx.fillStyle='rgba(28,28,26,0.45)';ctx.fill()
+}
+
+// ═══ STATS ═══════════════════════════════════════════════════════
+function updateStats(){
+  document.getElementById('tdp').textContent=Math.abs(dP()).toFixed(0)
+  document.getElementById('tq').textContent=Q().toFixed(3)
+  document.getElementById('tvt').textContent=Vt().toFixed(2)
+  const re=Re()
+  document.getElementById('tre').textContent=re>9999?(re/1000).toFixed(1)+'k':re.toFixed(0)
+  const dot=document.getElementById('rdot'),lbl=document.getElementById('regime-label')
+  dot.className='rdot'
+  if(re<2300){lbl.textContent='LAMINAR'}
+  else if(re<4000){lbl.textContent='TRANSIÇÃO';dot.classList.add('warn')}
+  else{lbl.textContent='TURBULENTO';dot.classList.add('turb')}
+}
+
+// ═══ EXTRAS ══════════════════════════════════════════════════════
+const extraParticles={ec1:[],ec2:[],ec3:[]}
+const EPCOUNT=40
+let extraV=2.0
+const extraRho=1000
+
+function halfAtExtra(xf,type,cv){
+  const H=cv.height
+  const maxR=H*0.36,minR=H*0.14
+  if(type==='conv')return maxR+(minR-maxR)*xf
+  if(type==='div')return minR+(maxR-minR)*xf
+  if(xf<0.5)return maxR+(minR-maxR)*(xf/0.5)
+  return minR+(maxR-minR)*((xf-0.5)/0.5)
+}
+
+function localVExtra(xf,type,cv){
+  const h0=halfAtExtra(0,type,cv),hx=halfAtExtra(xf,type,cv)
+  return extraV*(h0*h0)/(hx*hx)
+}
+
+function initExtraParts(id,type){
+  const cv=document.getElementById(id)
+  if(!cv)return
+  const arr=extraParticles[id]
+  arr.length=0
+  for(let i=0;i<EPCOUNT;i++){
+    const xf=i/EPCOUNT
+    const hp=halfAtExtra(xf,type,cv)
+    const yo=(Math.random()*2-1)*0.82
+    arr.push({xf,x:20+xf*(cv.width-40),y:cv.height/2+yo*hp,yo,a:0.45+Math.random()*0.4})
+  }
+}
+
+function animExtraParts(id,type){
+  const cv=document.getElementById(id);if(!cv)return
+  const arr=extraParticles[id]
+  const mg=20,uw=cv.width-mg*2
+  arr.forEach(p=>{
+    const v=localVExtra(p.xf,type,cv)
+    p.xf+=0.001*v
+    p.x=mg+p.xf*uw
+    const hp=halfAtExtra(p.xf,type,cv)*0.82
+    p.y=cv.height/2+p.yo*hp
+    if(p.xf>=1){
+      p.xf=0;p.x=mg
+      const hp0=halfAtExtra(0,type,cv)*0.82
+      p.yo=(Math.random()*2-1)
+      p.y=cv.height/2+p.yo*hp0
+    }
+  })
+}
+
+function drawExtra(id,type){
+  const cv=document.getElementById(id);if(!cv)return
+  const ct=cv.getContext('2d')
+  const W=cv.width,H=cv.height,mg=20,uw=W-mg*2
+  ct.clearRect(0,0,W,H)
+
+  const STEPS=140
+  const top=[],bot=[]
+  for(let i=0;i<=STEPS;i++){
+    const xf=i/STEPS
+    const hp=halfAtExtra(xf,type,cv)
+    top.push({x:mg+xf*uw,y:H/2-hp})
+    bot.push({x:mg+xf*uw,y:H/2+hp})
+  }
+
+  // Fill
+  ct.beginPath();ct.moveTo(top[0].x,top[0].y)
+  top.forEach(p=>ct.lineTo(p.x,p.y))
+  for(let i=bot.length-1;i>=0;i--)ct.lineTo(bot[i].x,bot[i].y)
+  ct.closePath();ct.fillStyle='rgba(43,91,168,0.04)';ct.fill()
+
+  // Walls
+  function wall(pts){
+    ct.beginPath();ct.moveTo(pts[0].x,pts[0].y)
+    pts.forEach(p=>ct.lineTo(p.x,p.y))
+    ct.strokeStyle='#1C1C1A';ct.lineWidth=1.5;ct.stroke()
+  }
+  wall(top);wall(bot)
+
+  // Centerline
+  ct.beginPath();ct.moveTo(mg-6,H/2);ct.lineTo(mg+uw+6,H/2)
+  ct.strokeStyle='rgba(28,28,26,0.15)';ct.lineWidth=0.6
+  ct.setLineDash([5,4]);ct.stroke();ct.setLineDash([])
+
+  // Particles
+  const h0=halfAtExtra(0,type,cv)
+  // hmin = menor raio do canal (onde a velocidade é máxima)
+  // conv: raio mínimo na saída (xf=1)
+  // div:  raio mínimo na entrada (xf=0) → h0 já é o mínimo
+  // ven:  raio mínimo na garganta (xf=0.5)
+  const hmin = type==='conv' ? halfAtExtra(1,type,cv)
+             : type==='div'  ? h0
+             :                 halfAtExtra(0.5,type,cv)
+  const vmax=extraV*(h0*h0)/(hmin*hmin)
+  const vmin=type==='div' ? localVExtra(1,type,cv) : extraV
+  extraParticles[id].forEach(p=>{
+    const v=localVExtra(p.xf,type,cv)
+    const t=Math.min(1,(v-vmin)/(vmax-vmin+0.001))
+    const r=Math.round(43+t*149),g=Math.round(91-t*74),b=Math.round(168-t*149)
+    ct.beginPath();ct.arc(p.x,p.y,1.5,0,Math.PI*2)
+    ct.fillStyle=`rgba(${r},${g},${b},${p.a})`;ct.fill()
+  })
+
+  // ── Vetores de velocidade (extras) ──
+  const EVCOLS=8, EVROWS=4
+  const EMAX=20
+  const evmax=vmax, evmin=vmin
+  for(let ci=0;ci<EVCOLS;ci++){
+    const xf=(ci+0.5)/EVCOLS
+    const xpx=mg+xf*uw
+    const hp2=halfAtExtra(xf,type,cv)
+    const v=localVExtra(xf,type,cv)
+    const t=Math.min(1,(v-evmin)/(evmax-evmin+0.001))
+    const alen=4+t*EMAX
+    const r2=Math.round(30+t*180),g2=Math.round(80-t*50),b2=Math.round(160-t*130)
+    const col=`rgba(${r2},${g2},${b2},0.72)`
+    for(let ri=0;ri<EVROWS;ri++){
+      const yo=-0.7+ri*(1.4/(EVROWS-1))
+      const ypx=H/2+yo*hp2*0.82
+      ct.beginPath();ct.moveTo(xpx,ypx);ct.lineTo(xpx+alen,ypx)
+      ct.strokeStyle=col;ct.lineWidth=1.1;ct.stroke()
+      ct.beginPath()
+      ct.moveTo(xpx+alen,ypx)
+      ct.lineTo(xpx+alen-3.5,ypx-2)
+      ct.lineTo(xpx+alen-3.5,ypx+2)
+      ct.closePath();ct.fillStyle=col;ct.fill()
+    }
+  }
+
+  // V labels
+  ct.font='9px "JetBrains Mono"';ct.textAlign='left'
+  ct.fillStyle='rgba(28,28,26,0.4)'
+  const vin=extraV.toFixed(1)
+  const vout=localVExtra(1,type,cv).toFixed(1)
+  const vmid=localVExtra(0.5,type,cv).toFixed(1)
+  ct.fillText('V='+vin+'m/s',mg+2,top[0].y-4)
+  if(type==='ven'){ct.textAlign='center';ct.fillText('V='+vmid+'m/s',mg+uw/2,H/2+halfAtExtra(0.5,type,cv)+12)}
+  ct.textAlign='right';ct.fillText('V='+vout+'m/s',mg+uw-2,top[top.length-1].y-4)
+}
+
+function updateExtraMetrics(){
+  const cv1=document.getElementById('ec1'),cv2=document.getElementById('ec2'),cv3=document.getElementById('ec3')
+  if(!cv1||!cv2||!cv3)return
+  const v1=extraV.toFixed(2)
+  const vout1=localVExtra(1,'conv',cv1).toFixed(2)
+  const vout2=localVExtra(1,'div',cv2).toFixed(2)
+  const vt3=localVExtra(0.5,'ven',cv3).toFixed(2)
+  const vout3=localVExtra(1,'ven',cv3).toFixed(2)
+  const dp1=Math.abs(0.5*extraRho*(parseFloat(vout1)**2-extraV**2)).toFixed(0)
+  const dp2=Math.abs(0.5*extraRho*(parseFloat(vout2)**2-extraV**2)).toFixed(0)
+
+  document.getElementById('c1vin').textContent=v1
+  document.getElementById('c1vout').textContent=vout1
+  document.getElementById('c1dp').textContent=dp1+' Pa'
+  document.getElementById('c2vin').textContent=v1
+  document.getElementById('c2vout').textContent=vout2
+  document.getElementById('c2dp').textContent=dp2+' Pa'
+  document.getElementById('c3vin').textContent=v1
+  document.getElementById('c3vt').textContent=vt3
+  document.getElementById('c3vout').textContent=vout3
+}
+
+// ═══ LOOP ════════════════════════════════════════════════════════
+let extrasActive=false
+
+function loopMain(){
+  animParts();drawMain();updateStats()
+  requestAnimationFrame(loopMain)
+}
+
+function loopExtras(){
+  if(!extrasActive)return
+  animExtraParts('ec1','conv')
+  animExtraParts('ec2','div')
+  animExtraParts('ec3','ven')
+  drawExtra('ec1','conv')
+  drawExtra('ec2','div')
+  drawExtra('ec3','ven')
+  updateExtraMetrics()
+  requestAnimationFrame(loopExtras)
+}
+
+// ═══ CONTROLS ════════════════════════════════════════════════════
+function bind(sid,vid,key,fmt){
+  const s=document.getElementById(sid),v=document.getElementById(vid)
+  s.addEventListener('input',()=>{
+    S[key]=parseFloat(s.value)
+    v.textContent=fmt(parseFloat(s.value))
+    initParts()
+  })
+}
+bind('vs','vv','v1',x=>x.toFixed(1)+' m/s')
+bind('ds','dv','D',x=>Math.round(x)+' mm')
+bind('bs','bv','beta',x=>x.toFixed(2))
+bind('mus','muv','mu',x=>x.toFixed(1)+' cP')
+
+document.getElementById('toggle-vec').addEventListener('change',function(){
+  S.showVectors=this.checked
+})
+
+document.getElementById('ev-slider').addEventListener('input',function(){
+  extraV=parseFloat(this.value)
+  document.getElementById('ev-val').textContent=extraV.toFixed(1)+' m/s'
+  initExtraParts('ec1','conv')
+  initExtraParts('ec2','div')
+  initExtraParts('ec3','ven')
+})
+
+document.querySelectorAll('.tab').forEach(t=>{
+  t.addEventListener('click',()=>{
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'))
+    document.querySelectorAll('.page').forEach(x=>x.classList.remove('on'))
+    t.classList.add('on')
+    const pid=t.dataset.p
+    document.getElementById(pid).classList.add('on')
+    if(pid==='extras'){
+      extrasActive=true
+      initExtraParts('ec1','conv')
+      initExtraParts('ec2','div')
+      initExtraParts('ec3','ven')
+      loopExtras()
+    } else {
+      extrasActive=false
+    }
+  })
+})
+
+initParts()
+loopMain()
+</script>
+</body>
+</html>
